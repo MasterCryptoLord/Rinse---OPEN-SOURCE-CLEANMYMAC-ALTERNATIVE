@@ -870,7 +870,7 @@ struct TreeMap: View {
                 Button { if item.isFolder { model.openMap(item.path) } else { model.show(item.path) } } label: {
                     ZStack(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 8).fill(item.isFolder ? lagoon.opacity(max(0.2, 0.6 - Double(i) * 0.05)) : Color.white.opacity(0.13))
-                        if tile.width > 70 && tile.height > 40 {
+                        if tile.width > 84 && tile.height > 56 {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(lastPart(item.path)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                                 Text(pretty(item.bytes)).font(.system(size: 12)).lineLimit(1)
@@ -879,6 +879,7 @@ struct TreeMap: View {
                         }
                     }
                     .frame(width: max(0, tile.width - 4), height: max(0, tile.height - 4))
+                    .clipped()
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

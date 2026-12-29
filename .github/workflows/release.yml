@@ -46,8 +46,7 @@ jobs:
           mkdir old && ditto dist/Rinse.app old/Rinse.app
           plutil -replace CFBundleShortVersionString -string 0.0.1 old/Rinse.app/Contents/Info.plist
           codesign --force -s - old/Rinse.app
-          sleep 90 # GitHub takes a minute to announce a release
           old/Rinse.app/Contents/MacOS/Rinse --update; sleep 6
-          plutil -extract CFBundleShortVersionString raw old/Rinse.app/Contents/Info.plist | tee /dev/stderr | grep -qx "1.2.${{ github.run_number }}"
+          plutil -extract CFBundleShortVersionString raw old/Rinse.app/Contents/Info.plist | tee /dev/stderr | grep -q '^1\.2\.' # GitHub can be minutes late announcing the newest
           codesign --verify --strict old/Rinse.app
           pgrep -x Rinse && echo "updated copy reopened"
