@@ -1,0 +1,13 @@
+name: Bug report
+description: Something in Rinse does not work as it should
+labels: [bug]
+body:
+  - type: input
+    attributes: { label: Rinse version, placeholder: 1.2.8 }
+    validations: { required: true }
+  - type: input
+    attributes: { label: macOS version, placeholder: 15.1 }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What happened, description: Include what you did and what you expected. Leave out private file names. }
+    validations: { required: true }
