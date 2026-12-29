@@ -2,6 +2,7 @@ name: Build and release
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**']
   pull_request:
 permissions:
   contents: write
@@ -14,18 +15,22 @@ jobs:
       - run: bash build.sh "1.2.${{ github.run_number }}" "${{ github.repository }}"
       - name: Move files to a real exFAT volume
         run: |
-          hdiutil create -size 300m -fs ExFAT -volname TestSSD "$RUNNER_TEMP/ssd.dmg" -quiet
-          hdiutil attach "$RUNNER_TEMP/ssd.dmg" -quiet
+          hdiutil create -type SPARSE -size 1t -fs ExFAT -volname "My SSD" "$RUNNER_TEMP/ssd" -quiet
+          hdiutil attach "$RUNNER_TEMP/ssd.sparseimage" -quiet
           mkdir "$RUNNER_TEMP/fixture"
-          RINSE_TEST_DRIVE=/Volumes/TestSSD dist/check "$RUNNER_TEMP/fixture"
+          RINSE_TEST_DRIVE="/Volumes/My SSD" dist/check "$RUNNER_TEMP/fixture"
       - name: Take pictures of every page
         continue-on-error: true
         run: |
           mkdir dist/pages
-          mkfile 700m ~/Movies/Holiday.mov; mkfile 300m ~/Downloads/backup.zip; cp ~/Downloads/backup.zip ~/Documents/
-          touch -t 202603141200 ~/Movies/Holiday.mov ~/Downloads/backup.zip ~/Documents/backup.zip
+          cd ~
+          mkfile 2100m "Movies/Iceland trip.mov"; mkfile 1400m "Movies/Birthday.mp4"; mkfile 900m "Downloads/Project archive.zip"
+          mkfile 740m "Documents/Recording session.wav"; mkfile 620m "Pictures/Panorama.tif"; mkfile 310m "Downloads/Slides.pdf"
+          cp Downloads/Slides.pdf Documents/; cp Pictures/Panorama.tif Desktop/
+          touch -t 202603141200 Movies/*.m* Downloads/*.* Documents/*.* Pictures/*.tif Desktop/*.tif
+          cd "$GITHUB_WORKSPACE"
           for page in Overview Junk Uninstaller "Startup items" Duplicates "Large files" "Move to SSD" "Space map" Health; do
-            open -n dist/Rinse.app --args --show "$page"; sleep 20
+            open -n dist/Rinse.app --args --show "$page"; sleep 30
             pgrep -x Rinse > /dev/null || echo "Rinse stopped on $page"
             screencapture -x "dist/pages/$page.png"; pkill -x Rinse; sleep 1
           done
@@ -39,7 +44,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v1.2.${{ github.run_number }}" dist/Rinse.zip --target "$GITHUB_SHA" --title "Rinse 1.2.${{ github.run_number }}" --generate-notes
+        run: gh release create "v1.2.${{ github.run_number }}" dist/Rinse.zip --target "$GITHUB_SHA" --title "Rinse 1.2.${{ github.run_number }}" --generate-notes --notes "Already have Rinse? It updates itself. New here? See [Install](https://github.com/${{ github.repository }}#install)."
       - name: Check that an old copy updates itself
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |
