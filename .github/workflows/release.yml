@@ -23,7 +23,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir dist/pages
-          cd ~
+          cd ~ && mkdir -p Movies Downloads Documents Pictures Desktop
           mkfile 2100m "Movies/Iceland trip.mov"; mkfile 1400m "Movies/Birthday.mp4"; mkfile 900m "Downloads/Project archive.zip"
           mkfile 740m "Documents/Recording session.wav"; mkfile 620m "Pictures/Panorama.tif"; mkfile 310m "Downloads/Slides.pdf"
           cp Downloads/Slides.pdf Documents/; cp Pictures/Panorama.tif Desktop/
