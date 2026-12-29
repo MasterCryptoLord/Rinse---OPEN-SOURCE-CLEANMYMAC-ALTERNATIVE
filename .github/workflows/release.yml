@@ -1,0 +1,30 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build.sh "1.2.${{ github.run_number }}" "${{ github.repository }}"
+      - name: Take a picture of the running app
+        continue-on-error: true
+        run: |
+          open dist/Rinse.app && sleep 12 && screencapture -x dist/screen.png
+          pgrep -x Rinse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rinse
+          path: |
+            dist/Rinse.zip
+            dist/screen.png
+      - name: Publish
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.2.${{ github.run_number }}" dist/Rinse.zip --target "$GITHUB_SHA" --title "Rinse 1.2.${{ github.run_number }}" --generate-notes
