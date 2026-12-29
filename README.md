@@ -12,6 +12,7 @@ See what fills your disk, clear out what you don't need, and move big files to a
 [![Build](https://img.shields.io/github/actions/workflow/status/MasterCryptoLord/Rinse---OPEN-SOURCE-CLEANMYMAC-ALTERNATIVE/release.yml?branch=main&label=build)](https://github.com/MasterCryptoLord/Rinse---OPEN-SOURCE-CLEANMYMAC-ALTERNATIVE/actions/workflows/release.yml)
 ![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-0A2C52)
 ![Apple silicon and Intel](https://img.shields.io/badge/Apple%20silicon%20%26%20Intel-universal-0A2C52)
+[![MIT license](https://img.shields.io/badge/license-MIT-0E7680)](LICENSE.md)
 
 [Install](#install) · [Features](#features) · [Safety](#safety) · [Privacy](#privacy) · [Build](#build-from-source)
 
@@ -105,6 +106,10 @@ The script runs the tests and puts `Rinse.app` in `dist`. Rinse is written in Sw
 ## Contributing
 
 Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Rinse is available under the [MIT License](LICENSE.md).
 
 ---
 
