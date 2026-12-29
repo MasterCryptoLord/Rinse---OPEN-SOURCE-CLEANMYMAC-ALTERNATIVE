@@ -467,8 +467,8 @@ struct OverviewPage: View {
             if done {
                 HStack(spacing: 14) {
                     result(.junk, model.junk.reduce(0) { $0 + $1.bytes })
-                    result(.large, model.space?.large.reduce(0) { $0 + $1.bytes } ?? 0)
-                    result(.map, model.space?.folders[model.home] ?? 0)
+                    result(.large, model.space?.large.reduce(0) { $0 + $1.bytes })
+                    result(.map, model.space.map { $0.folders[model.home] ?? 0 })
                 }
             } else {
                 HealthTiles(health: model.health)
@@ -479,8 +479,8 @@ struct OverviewPage: View {
         .padding(.bottom, 28)
     }
 
-    func result(_ page: Page, _ bytes: Int64) -> some View {
-        Button { model.page = page } label: { Tile(name: page.rawValue, value: pretty(bytes)) }.buttonStyle(.plain)
+    func result(_ page: Page, _ bytes: Int64?) -> some View {
+        Button { model.page = page } label: { Tile(name: page.rawValue, value: bytes.map(pretty) ?? "Measuring...") }.buttonStyle(.plain)
     }
 }
 
@@ -511,13 +511,13 @@ struct JunkPage: View {
             Button("Clean \(pretty(model.junkTotal))") { model.cleanJunk() }
                 .buttonStyle(PillStyle(main: true)).disabled(model.junkTotal == 0)
         } content: {
-            if model.junk.allSatisfy({ $0.items.isEmpty }) {
+            if model.junk.allSatisfy({ $0.bytes == 0 }) {
                 EmptyNote(text: "All clear. No junk found.")
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach($model.junk) { $group in
-                            if !group.items.isEmpty { JunkCard(model: model, group: $group) }
+                            if group.bytes > 0 { JunkCard(model: model, group: $group) }
                         }
                     }
                 }
