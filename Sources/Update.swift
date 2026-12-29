@@ -39,6 +39,6 @@ func fetchUpdate() async -> (app: URL, version: String)? {
     helper.executableURL = URL(fileURLWithPath: "/bin/sh")
     helper.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "rinse", String(getpid()), mine.path]
     guard (try? helper.run()) != nil else { return false }
-    NSApp.terminate(nil)
+    NSApplication.shared.terminate(nil)
     return true
 }

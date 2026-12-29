@@ -9,7 +9,17 @@ final class Delegate: NSObject, NSApplicationDelegate {
 @main struct Main {
     @MainActor static func main() {
         let a = CommandLine.arguments
-        if a.count == 4, a[1] == "--icon", let pixels = Int(a[3]) { writeIcon(to: a[2], pixels: pixels) } else { RinseApp.main() }
+        if a.count == 4, a[1] == "--icon", let pixels = Int(a[3]) {
+            writeIcon(to: a[2], pixels: pixels)
+        } else if a.count == 2, a[1] == "--update" {
+            Task { @MainActor in
+                if let next = await fetchUpdate() { print(installUpdate(next.app) ? "updating to \(next.version)" : "failed") } else { print("no update") }
+                exit(0)
+            }
+            RunLoop.main.run()
+        } else {
+            RinseApp.main()
+        }
     }
 }
 
@@ -136,6 +146,7 @@ struct Vessel<Caption: View>: View {
             .animation(.easeInOut(duration: 0.9), value: busy)
         }
         .frame(width: width, height: width * 1.22)
+        .compositingGroup()
         .shadow(color: Color.black.opacity(0.25), radius: width * 0.1, y: width * 0.07)
         .accessibilityElement(children: .combine)
     }
@@ -430,7 +441,7 @@ struct OverviewPage: View {
                         .font(.system(size: 56, weight: .bold)).tracking(-1.5).lineLimit(2).minimumScaleFactor(0.6)
                     Text(done ? "\(pretty(model.health.diskFree)) free out of \(pretty(model.health.diskTotal)). Pick a result below to look closer."
                               : "Out of \(pretty(model.health.diskTotal)). A scan shows what you can clear. Nothing goes until you confirm it.")
-                        .font(.system(size: 16)).foregroundColor(soft).lineSpacing(3).padding(.top, 14).padding(.bottom, 26)
+                        .font(.system(size: 16)).foregroundColor(soft).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 14).padding(.bottom, 26)
                     HStack(spacing: 10) {
                         if done && model.junkTotal > 0 {
                             Button("Clean") { model.cleanJunk() }.buttonStyle(PillStyle(main: true))

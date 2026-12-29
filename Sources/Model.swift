@@ -92,11 +92,27 @@ func background<T>(_ work: @escaping () -> T) async -> T {
         RunLoop.main.add(t, forMode: .common)
         timer = t
         watchDrives()
+        // "--show Junk" opens a page and scans it. Used to take pictures of each page.
+        let a = CommandLine.arguments
+        if a.count == 3, a[1] == "--show", let start = Page(rawValue: a[2]) { page = start; scan(start) }
         Task { [weak self] in
             while !Task.isCancelled {
                 await self?.checkForUpdate()
                 try? await Task.sleep(nanoseconds: 4 * 3600 * 1_000_000_000)
             }
+        }
+    }
+
+    private func scan(_ page: Page) {
+        switch page {
+        case .overview: scanAll()
+        case .junk: scanJunkOnly()
+        case .apps: scanAppList()
+        case .startup: scanStartup()
+        case .duplicates: scanDuplicates()
+        case .large, .map: scanSpaceOnly()
+        case .offload: scanOffload()
+        case .health: break
         }
     }
 
