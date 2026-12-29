@@ -6,7 +6,7 @@ VERSION=$1 REPO=$2
 rm -rf dist && mkdir -p dist/fixture dist/Rinse.iconset dist/Rinse.app/Contents/{MacOS,Resources}
 A=dist/Rinse.app/Contents
 swiftc -O -swift-version 5 Sources/Core.swift Sources/Offload.swift Sources/Release.swift tests/update-checks.swift tests/main.swift -o dist/check
-dist/check dist/fixture
+dist/check "$PWD/dist/fixture"
 for arch in arm64 x86_64; do
   swiftc -O -swift-version 5 -parse-as-library -target "$arch-apple-macos13.0" Sources/*.swift -o "dist/Rinse-$arch"
 done
