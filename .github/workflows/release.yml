@@ -12,19 +12,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash build.sh "1.2.${{ github.run_number }}" "${{ github.repository }}"
-      - name: Take a picture of the running app
+      - name: Move files to a real exFAT volume
+        run: |
+          hdiutil create -size 300m -fs ExFAT -volname TestSSD "$RUNNER_TEMP/ssd.dmg" -quiet
+          hdiutil attach "$RUNNER_TEMP/ssd.dmg" -quiet
+          mkdir "$RUNNER_TEMP/fixture"
+          RINSE_TEST_DRIVE=/Volumes/TestSSD dist/check "$RUNNER_TEMP/fixture"
+      - name: Take pictures of every page
         continue-on-error: true
         run: |
-          open dist/Rinse.app && sleep 12 && screencapture -x dist/screen.png
-          pgrep -x Rinse
+          mkdir dist/pages
+          mkfile 700m ~/Movies/Holiday.mov; mkfile 300m ~/Downloads/backup.zip; cp ~/Downloads/backup.zip ~/Documents/
+          touch -t 202603141200 ~/Movies/Holiday.mov ~/Downloads/backup.zip ~/Documents/backup.zip
+          for page in Overview Junk Uninstaller "Startup items" Duplicates "Large files" "Move to SSD" "Space map" Health; do
+            open -n dist/Rinse.app --args --show "$page"; sleep 14
+            pgrep -x Rinse > /dev/null || echo "Rinse stopped on $page"
+            screencapture -x "dist/pages/$page.png"; pkill -x Rinse; sleep 1
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: rinse
           path: |
             dist/Rinse.zip
-            dist/screen.png
+            dist/pages
       - name: Publish
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.2.${{ github.run_number }}" dist/Rinse.zip --target "$GITHUB_SHA" --title "Rinse 1.2.${{ github.run_number }}" --generate-notes
+      - name: Check that an old copy updates itself
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          mkdir old && ditto dist/Rinse.app old/Rinse.app
+          plutil -replace CFBundleShortVersionString -string 0.0.1 old/Rinse.app/Contents/Info.plist
+          codesign --force -s - old/Rinse.app
+          sleep 5; old/Rinse.app/Contents/MacOS/Rinse --update; sleep 6
+          plutil -extract CFBundleShortVersionString raw old/Rinse.app/Contents/Info.plist | tee /dev/stderr | grep -qx "1.2.${{ github.run_number }}"
+          codesign --verify --strict old/Rinse.app
+          pgrep -x Rinse && echo "updated copy reopened"
