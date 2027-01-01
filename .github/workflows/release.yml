@@ -31,15 +31,15 @@ jobs:
           $openssl req -x509 -newkey rsa:2048 -nodes -days 30 -config t.cnf -keyout t.key -out t.crt 2> /dev/null
           $openssl pkcs12 -export -inkey t.key -in t.crt -passout pass:rinse -out t.p12
           ID=$(bash "$GITHUB_WORKSPACE/import-cert.sh" t.p12 "$RUNNER_TEMP/test.keychain-db"); echo "test identity $ID"
-          for v in 1 2; do
+          for v in a b; do
             ditto "$GITHUB_WORKSPACE/dist/Rinse.app" "$v/Rinse.app"
             plutil -replace CFBundleVersion -string "$v" "$v/Rinse.app/Contents/Info.plist"
             codesign --force -s "$ID" "$v/Rinse.app"
             codesign --verify --strict "$v/Rinse.app"
             codesign -d -r- "$v/Rinse.app" 2> /dev/null | tee "$v.req"
           done
-          grep -q 'certificate' 1.req && cmp 1.req 2.req
-          codesign --verify --strict -R="$(sed 's/^designated => //' 1.req)" 2/Rinse.app && echo "permission would carry over"
+          grep -q 'certificate' a.req && cmp a.req b.req
+          codesign --verify --strict -R="$(sed 's/^designated => //' a.req)" b/Rinse.app && echo "permission would carry over"
       - name: Move files to a real exFAT volume
         run: |
           hdiutil create -type SPARSE -size 1t -fs ExFAT -volname "My SSD" "$RUNNER_TEMP/ssd" -quiet
