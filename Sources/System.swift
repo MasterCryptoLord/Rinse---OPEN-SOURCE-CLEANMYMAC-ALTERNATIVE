@@ -87,6 +87,25 @@ func readHealth(home: String) -> Health {
     return String(decoding: data, as: UTF8.self)
 }
 
+/// Whether macOS gives Rinse Full Disk Access. There is no official way to ask, and no single file is a sure sign
+/// on every macOS version, so this tries to open several protected places. It reads nothing from them.
+func diskAccess(home: String) -> (granted: Bool, blocked: [String]) {
+    let places = [("privacy settings", home + "/Library/Application Support/com.apple.TCC/TCC.db"),
+                  ("system privacy settings", "/Library/Application Support/com.apple.TCC/TCC.db"),
+                  ("Time Machine settings", "/Library/Preferences/com.apple.TimeMachine.plist"),
+                  ("Trash", home + "/.Trash"), ("Safari", home + "/Library/Safari"), ("Mail", home + "/Library/Mail")]
+    var blocked: [String] = [], opened = false
+    for (name, path) in places {
+        if isRealFolder(path) {
+            if let folder = opendir(path) { closedir(folder); opened = true } else if errno == EPERM || errno == EACCES { blocked.append(name) }
+        } else {
+            let fd = open(path, O_RDONLY)
+            if fd >= 0 { close(fd); opened = true } else if errno == EPERM || errno == EACCES { blocked.append(name) }
+        }
+    }
+    return (opened || blocked.isEmpty, blocked)
+}
+
 /// External drives that can be written to.
 func connectedDrives() -> [Drive] {
     let keys: Set<URLResourceKey> = [.volumeNameKey, .volumeUUIDStringKey, .volumeIsInternalKey, .volumeIsLocalKey, .volumeIsReadOnlyKey,

@@ -11,6 +11,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
         let a = CommandLine.arguments
         if a.count == 4, a[1] == "--icon", let pixels = Int(a[3]) {
             writeIcon(to: a[2], pixels: pixels)
+        } else if a.count == 3, a[1] == "--access" {
+            let access = diskAccess(home: NSHomeDirectory())
+            try? "\(access.granted ? "granted" : "denied") blocked: \(access.blocked.joined(separator: ", "))\n".write(toFile: a[2], atomically: true, encoding: .utf8)
         } else if a.count == 2, a[1] == "--update" {
             Task { @MainActor in
                 if let next = await fetchUpdate() { print(installUpdate(next.app) ? "updating to \(next.version)" : "failed") } else { print("no update") }
@@ -250,7 +253,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             Sidebar(model: model)
             VStack(spacing: 0) {
-                if !model.fullAccess { AccessBanner(model: model) }
+                if !model.fullAccess && !model.hideAccessBanner { AccessBanner(model: model) }
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -326,11 +329,12 @@ struct AccessBanner: View {
             Image(systemName: "lock.fill").foregroundColor(apricot)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Turn on Full Disk Access for Rinse, then click Reopen.")
-                Text("Already on? Remove Rinse from the list with the minus button and add it again.").font(.system(size: 12)).foregroundColor(soft)
+                Text("macOS is blocking: \(model.blockedPlaces).").font(.system(size: 12)).foregroundColor(soft)
             }
             Spacer()
             Button("Open Settings") { model.openSettings("com.apple.preference.security?Privacy_AllFiles") }
             Button("Reopen") { model.reopen() }.disabled(model.working != nil)
+            Button("Hide") { model.hideAccessBanner = true }
         }
         .card()
         .padding(.horizontal, 40)

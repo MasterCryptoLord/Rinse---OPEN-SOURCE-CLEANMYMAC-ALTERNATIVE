@@ -27,12 +27,12 @@ See what fills your disk, clear out what you don't need, and move big files to a
 Requires macOS 13 Ventura or later. Paste this into Terminal:
 
 ```bash
-curl -fL https://github.com/MasterCryptoLord/Rinse---OPEN-SOURCE-CLEANMYMAC-ALTERNATIVE/releases/latest/download/Rinse.zip -o /tmp/Rinse.zip && { pkill -x Rinse; mkdir -p ~/Applications; rm -rf ~/Applications/Rinse.app; ditto -x -k /tmp/Rinse.zip ~/Applications && open ~/Applications/Rinse.app; }
+curl -fL https://github.com/MasterCryptoLord/Rinse---OPEN-SOURCE-CLEANMYMAC-ALTERNATIVE/releases/latest/download/Rinse.zip -o /tmp/Rinse.zip && { pkill -x Rinse; rm -rf ~/Applications/Rinse.app /Applications/Rinse.app; ditto -x -k /tmp/Rinse.zip /Applications && open /Applications/Rinse.app; }
 ```
 
-Rinse opens from the Applications folder in your home folder and keeps itself up to date.
+Rinse goes into your Applications folder and keeps itself up to date.
 
-For complete results, turn on Full Disk Access when Rinse asks. Rinse is not notarized by Apple, so macOS may ask for this again after an update.
+For complete results, turn on Full Disk Access when Rinse asks. You only need to do this once.
 
 ## Features
 

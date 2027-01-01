@@ -68,6 +68,8 @@ func background<T>(_ work: @escaping () -> T) async -> T {
     @Published var health = Health()
     @Published var processes: [ProcessUse] = []
     @Published var fullAccess = true
+    @Published var blockedPlaces = ""
+    @Published var hideAccessBanner = false
     @Published var scanned: Set<Page> = []
 
     @Published var drives: [Drive] = []
@@ -92,6 +94,9 @@ func background<T>(_ work: @escaping () -> T) async -> T {
         RunLoop.main.add(t, forMode: .common)
         timer = t
         watchDrives()
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.checkAccess() }
+        }
         // "--show Junk" opens a page and scans it. Used to take pictures of each page.
         let a = CommandLine.arguments
         if a.count == 3, a[1] == "--show", let start = Page(rawValue: a[2]) { page = start; scan(start) }
@@ -135,11 +140,10 @@ func background<T>(_ work: @escaping () -> T) async -> T {
 
     // MARK: Access and health
 
-    /// This file is readable only with Full Disk Access.
     func checkAccess() {
-        let fd = open(home + "/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
-        fullAccess = fd >= 0
-        if fd >= 0 { close(fd) }
+        let access = diskAccess(home: home)
+        if fullAccess != access.granted { fullAccess = access.granted }
+        blockedPlaces = access.blocked.joined(separator: ", ")
     }
 
     func reopen() {
