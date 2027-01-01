@@ -38,7 +38,7 @@ For complete results, turn on Full Disk Access when Rinse asks. You only need to
 
 | | |
 |---|---|
-| **Junk** | Clears app caches, logs, and leftovers from Xcode, Homebrew, npm, pip and Yarn. Caches of open apps are left alone. |
+| **Junk** | Clears app caches, logs, and leftovers from Xcode, Homebrew, npm, pip and Yarn. Caches of open apps are left alone. Can also clear DMG files from Downloads and Desktop. |
 | **Uninstaller** | Removes an app together with the files it left in your Library. |
 | **Startup items** | Turns background helpers on or off. |
 | **Duplicates** | Finds files that match byte for byte, and always keeps one copy. |
@@ -72,7 +72,7 @@ Review the list yourself, or let Rinse do it whenever you plug in a drive you ha
 
 - **You confirm first.** The one exception is the automatic mode for a drive, which is off until you turn it on.
 - **Moves are verified.** An original is deleted only after its copy has been read back and compared byte for byte. If the drive fills up, disconnects or the file changes, the original stays.
-- **Mistakes can be undone where possible.** Apps, duplicates, large files and old installers go to the Trash.
+- **Mistakes can be undone where possible.** Apps, duplicates, large files, DMG files and old installers go to the Trash.
 
 > [!IMPORTANT]
 > Junk, and originals moved to a drive, are deleted permanently. The drive then holds the only copy, so back up anything you cannot replace.

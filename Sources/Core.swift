@@ -187,7 +187,8 @@ let junkGroups: [JunkGroup] = [
     JunkGroup(id: "playwright", name: "Playwright browsers", note: "You would need to run its install again.", folder: "Library/Caches/ms-playwright", on: false),
     JunkGroup(id: "gradle", name: "Gradle caches", note: "Your next Android or Java build is slower.", folder: ".gradle/caches", on: false),
     JunkGroup(id: "device", name: "Xcode device files", note: "Fetched again when you plug the device in.", folder: "Library/Developer/Xcode/iOS DeviceSupport", on: false),
-    JunkGroup(id: "installers", name: "Old installers", note: "Disk images and packages in Downloads, over 30 days old.", folder: "Downloads", on: false, toTrash: true),
+    JunkGroup(id: "dmg", name: "DMG files", note: "Every disk image in Downloads and Desktop. Goes to the Trash.", folder: "Downloads", on: false, toTrash: true),
+    JunkGroup(id: "installers", name: "Old installers", note: "Installer packages in Downloads, over 30 days old. Goes to the Trash.", folder: "Downloads", on: false, toTrash: true),
     JunkGroup(id: "trash", name: "Trash", note: "Look through it first.", folder: ".Trash", on: false)
 ]
 
@@ -204,6 +205,20 @@ func runningNames(_ apps: [(id: String, name: String)]) -> Set<String> {
     return names
 }
 
+/// Disk image files in a folder and its subfolders. Skips hidden items, symlinks, and the insides of apps and other bundles.
+func diskImages(in folder: String, depth: Int = 6) -> [String] {
+    listFolder(folder).flatMap { path -> [String] in
+        let name = lastPart(path)
+        guard !name.hasPrefix("."), let s = linkStat(path) else { return [] }
+        switch s.st_mode & S_IFMT {
+        case S_IFREG: return name.lowercased().hasSuffix(".dmg") ? [path] : []
+        case S_IFDIR: return depth > 0 && !bundleTypes.contains(where: name.lowercased().hasSuffix) ? diskImages(in: path, depth: depth - 1) : []
+        default: return []
+        }
+    }
+}
+private let bundleTypes = [".app", ".photoslibrary", ".bundle", ".framework", ".xcodeproj", ".xcarchive", ".fcpbundle", ".logicx", ".sparsebundle"]
+
 func junkPaths(_ group: JunkGroup, home: String, running: Set<String>, now: Date = Date()) -> [String] {
     let all = listFolder(join(home, group.folder))
     switch group.id {
@@ -214,10 +229,12 @@ func junkPaths(_ group: JunkGroup, home: String, running: Set<String>, now: Date
             if low.hasPrefix("com.apple.") || name == "CloudKit" || listedApart.contains(name) { return false }
             return !running.contains { low == $0 || low.hasPrefix($0 + ".") }
         }
+    case "dmg":
+        return ["Downloads", "Desktop"].flatMap { diskImages(in: join(home, $0)) }
     case "installers":
         return all.filter { path in
             let low = path.lowercased()
-            guard low.hasSuffix(".dmg") || low.hasSuffix(".pkg"), let s = linkStat(path) else { return false }
+            guard low.hasSuffix(".pkg"), let s = linkStat(path) else { return false }
             #if canImport(Darwin)
             let changed = s.st_mtimespec.tv_sec
             #else

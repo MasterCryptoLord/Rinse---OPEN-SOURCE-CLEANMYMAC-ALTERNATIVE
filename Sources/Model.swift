@@ -249,7 +249,9 @@ func background<T>(_ work: @escaping () -> T) async -> T {
         let names = chosen.map { $0.name }.joined(separator: ", ")
         let toTrash = chosen.contains { $0.toTrash }
         ask("Delete \(pretty(junkTotal)) of junk?",
-            names + ". This is permanent." + (toTrash ? " Old installers go to the Trash instead." : ""), "Delete") { [self] in
+            names + "." + (chosen.contains { !$0.toTrash } ? " This is permanent." : "")
+                + (toTrash ? " \(chosen.filter { $0.toTrash }.map { $0.name }.joined(separator: " and ")) go to the Trash, so you can put them back." : ""),
+            chosen.contains { !$0.toTrash } ? "Delete" : "Move to Trash") { [self] in
             job("Cleaning") { [self] in
                 let before = junkTotal, home = self.home
                 // Check again which apps are open: one may have started since the scan.
