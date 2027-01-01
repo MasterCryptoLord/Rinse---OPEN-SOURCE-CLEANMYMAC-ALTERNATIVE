@@ -145,10 +145,60 @@ func listFolder(_ path: String) -> [String] {
 
 // MARK: - Safety
 
+/// Names and folders the person told Rinse to leave alone. The list is theirs: it stays in this Mac's settings.
+/// An entry that starts with "/" is one folder or file. Any other entry is a name, compared without spaces, dashes or capitals.
+final class NeverTouch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var words: [String] = [], places: [String] = [], home = ""
+
+    static func plain(_ name: String) -> String {
+        String(name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().filter { $0.isLetter || $0.isNumber })
+    }
+    /// A very short name would match half the disk.
+    static func isUsable(_ entry: String) -> Bool { entry.hasPrefix("/") ? entry.count > 1 : plain(entry).count >= 3 }
+
+    func set(_ entries: [String], home: String) {
+        let usable = entries.filter(Self.isUsable)
+        lock.lock(); defer { lock.unlock() }
+        words = usable.filter { !$0.hasPrefix("/") }.map(Self.plain)
+        places = usable.filter { $0.hasPrefix("/") }.map { $0.lowercased() }
+        self.home = home
+    }
+    private var rules: (words: [String], places: [String], home: String) { lock.lock(); defer { lock.unlock() }; return (words, places, home) }
+
+    /// The item itself, or a folder it is in, is on the list.
+    func covers(_ path: String) -> Bool {
+        let (words, places, home) = rules
+        let low = path.lowercased()
+        if places.contains(where: { low == $0 || low.hasPrefix($0 + "/") }) { return true }
+        if words.isEmpty { return false }
+        let inside = path.hasPrefix(home + "/") ? path.dropFirst(home.count) : path[...]
+        return inside.split(separator: "/").contains { part in
+            let name = Self.plain(String(part))
+            return words.contains { name.contains($0) }
+        }
+    }
+
+    /// Something on the list is somewhere inside this folder. Reads the whole folder, so only for just before a removal.
+    func isInside(_ folder: String) -> Bool {
+        let (words, places, _) = rules
+        let low = folder.lowercased()
+        if places.contains(where: { $0.hasPrefix(low + "/") && exists($0) }) { return true }
+        guard !words.isEmpty, isRealFolder(folder), let all = FileManager.default.enumerator(atPath: folder) else { return false }
+        while let item = all.nextObject() as? String {
+            let name = Self.plain(String(item.split(separator: "/").last ?? ""))
+            if words.contains(where: { name.contains($0) }) { return true }
+        }
+        return false
+    }
+}
+let neverTouch = NeverTouch()
+
 /// Folders that must never be removed themselves, whatever a scan says.
 func canRemove(_ path: String, home: String) -> Bool {
     let parts = path.split(separator: "/", omittingEmptySubsequences: false)
     guard path.hasPrefix("/"), !parts.dropFirst().contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return false }
+    if neverTouch.covers(path) || neverTouch.isInside(path) { return false }
     if parentPath(path) == "/Applications" { return path.hasSuffix(".app") }
     guard path.hasPrefix(home + "/") else { return false }
     let inside = String(path.dropFirst(home.count + 1))
@@ -249,7 +299,7 @@ func junkPaths(_ group: JunkGroup, home: String, running: Set<String>, now: Date
 
 func scanJunk(home: String, running: Set<String>) -> [JunkGroup] {
     var groups = junkGroups
-    let paths = groups.map { junkPaths($0, home: home, running: running) }
+    let paths = groups.map { junkPaths($0, home: home, running: running).filter { !neverTouch.covers($0) } }
     let measured = sizes(of: paths.flatMap { $0 })
     var next = 0
     for i in groups.indices {
@@ -316,6 +366,7 @@ func leftovers(of app: InstalledApp, among apps: [InstalledApp], home: String) -
     var found: [String] = []
     for folder in leftoverFolders {
         for path in listFolder(join(home, "Library/" + folder)) {
+            if neverTouch.covers(path) { continue }
             let entry = lastPart(path)
             let mine = idMatch(entry, app.bundleID)
             if mine > 0 {
@@ -406,7 +457,7 @@ private func sample(_ path: String, _ length: Int64) -> Data? {
 
 func findDuplicates(in folders: [String], atLeast minimum: Int64 = 1_000_000) -> [DuplicateSet] {
     let parts = walk(folders.filter(isRealFolder), into: { [Int64: [FoundFile]]() }, skip: isPrivateFolder) { found, e in
-        if e.isRegular && e.length >= minimum && !e.isCloudOnly {
+        if e.isRegular && e.length >= minimum && !e.isCloudOnly && !neverTouch.covers(e.path) {
             found[e.length, default: []].append(FoundFile(path: e.path, bytes: e.allocated, modified: e.modified))
         }
     }
@@ -478,6 +529,7 @@ func scanSpace(root: String, largerThan limit: Int64 = 100_000_000, listing leas
     }
     // Files inside app data are not the user's to pick through one by one.
     result.listed = result.listed.filter { file in
+        if neverTouch.covers(file.path) { return false }
         var path = parentPath(file.path)
         while path != root {
             if path == library || path == trash || isPrivateFolder(path) { return false }

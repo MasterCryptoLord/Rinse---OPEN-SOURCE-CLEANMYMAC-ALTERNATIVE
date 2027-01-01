@@ -68,6 +68,7 @@ extension Page {
         case .offload: (top, bottom) = (0x68489F, 0x231342)
         case .map: (top, bottom) = (0x6E459C, 0x24113F)
         case .health: (top, bottom) = (0x7A3F84, 0x260F33)
+        case .never: (top, bottom) = (0x7D3A70, 0x290D2A)
         }
         return LinearGradient(colors: [hex(top), hex(bottom)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -280,6 +281,7 @@ struct RootView: View {
         case .offload: OffloadPage(model: model)
         case .map: MapPage(model: model)
         case .health: HealthPage(model: model)
+        case .never: NeverPage(model: model)
         }
     }
 }
@@ -925,6 +927,50 @@ struct TreeMap: View {
                 .offset(x: tile.minX, y: tile.minY)
             }
         }
+    }
+}
+
+struct NeverPage: View {
+    @ObservedObject var model: Model
+    @State private var entry = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(Page.never.rawValue).font(.system(size: 30, weight: .bold))
+            Text("Rinse will not clean, trash or move anything on this list, even in automatic moves. The list stays on this Mac.")
+                .font(.system(size: 14)).foregroundColor(soft).padding(.bottom, 8)
+            HStack(spacing: 10) {
+                TextField("A name, such as Tax papers", text: $entry).textFieldStyle(.plain).onSubmit(add)
+                Button("Add name", action: add)
+                Button("Choose folder or file") { model.chooseUntouched() }
+            }
+            .card()
+            Text("A name covers every file and folder with those words in its name, and everything inside. Spaces, dashes and capitals do not matter. Text inside files is not read.")
+                .font(.system(size: 12)).foregroundColor(soft)
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(model.untouched, id: \.self) { item in
+                        HStack(spacing: 12) {
+                            Image(systemName: item.hasPrefix("/") ? "folder" : "lock").foregroundColor(apricot)
+                            Text(item).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Button("Remove") { model.allowAgain(item) }
+                        }
+                        .card()
+                    }
+                    if model.untouched.isEmpty { Text("Nothing here yet.").foregroundColor(soft).padding(.top, 60) }
+                }
+            }
+            Status(model: model)
+        }
+        .padding(.horizontal, 40)
+        .padding(.top, 24)
+        .padding(.bottom, 20)
+    }
+
+    private func add() {
+        let before = model.untouched.count
+        model.keepAway(from: entry)
+        if model.untouched.count > before { entry = "" }
     }
 }
 

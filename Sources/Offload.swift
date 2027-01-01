@@ -166,6 +166,7 @@ func offload(_ item: OffloadItem, to drive: Drive, home: String,
              isOpen: (String) -> Bool = { _ in false },
              step: (Int64) -> Bool = { _ in true }) -> OffloadResult {
     let fm = FileManager.default
+    if neverTouch.covers(item.path) { return .kept("it is on your Never touch list") }
     guard canRemove(item.path, home: home), let before = linkStat(item.path), before.st_mode & S_IFMT == S_IFREG else { return .kept("it is no longer there") }
     guard before.st_nlink == 1 else { return .kept("another folder shares it") }
     if isOpen(item.path) { return .kept("an app is using it") }

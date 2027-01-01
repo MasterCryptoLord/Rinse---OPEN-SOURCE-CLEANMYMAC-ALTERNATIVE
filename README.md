@@ -44,6 +44,7 @@ For complete results, turn on Full Disk Access when Rinse asks. You only need to
 | **Duplicates** | Finds files that match byte for byte, and always keeps one copy. |
 | **Large files** | Lists your files over 100 MB, largest first. |
 | **Move to SSD** | Copies big files to an external drive, verifies them, then frees the space on your Mac. |
+| **Never touch** | Leaves the names and folders you list alone, everywhere in the app. The list stays on your Mac. |
 | **Space map** | Shows where your storage goes, folder by folder. |
 | **Health** | Live memory, processor, disk and battery, also in the menu bar. |
 

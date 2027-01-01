@@ -3,7 +3,7 @@ import AppKit
 
 enum Page: String, CaseIterable, Identifiable {
     case overview = "Overview", junk = "Junk", apps = "Uninstaller", startup = "Startup items"
-    case duplicates = "Duplicates", large = "Large files", offload = "Move to SSD", map = "Space map", health = "Health"
+    case duplicates = "Duplicates", large = "Large files", offload = "Move to SSD", map = "Space map", health = "Health", never = "Never touch"
     var id: Page { self }
     var symbol: String {
         switch self {
@@ -16,6 +16,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .offload: return "externaldrive"
         case .map: return "square.grid.2x2"
         case .health: return "waveform.path.ecg"
+        case .never: return "lock"
         }
     }
 }
@@ -72,6 +73,7 @@ func background<T>(_ work: @escaping () -> T) async -> T {
     @Published var hideAccessBanner = false
     @Published var scanned: Set<Page> = []
 
+    @Published var untouched = UserDefaults.standard.stringArray(forKey: "neverTouch") ?? []
     @Published var drives: [Drive] = []
     @Published var driveID = ""
     @Published var offloadLimit = UserDefaults.standard.object(forKey: "offloadLimit") as? Int ?? 500_000_000
@@ -88,6 +90,7 @@ func background<T>(_ work: @escaping () -> T) async -> T {
     private var timer: Timer?
 
     init() {
+        neverTouch.set(untouched, home: home)   // before anything can scan, clean or move
         checkAccess()
         refreshHealth()
         let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshHealth() } }
@@ -117,7 +120,7 @@ func background<T>(_ work: @escaping () -> T) async -> T {
         case .duplicates: scanDuplicates()
         case .large, .map: scanSpaceOnly()
         case .offload: scanOffload()
-        case .health: break
+        case .health, .never: break
         }
     }
 
@@ -189,14 +192,15 @@ func background<T>(_ work: @escaping () -> T) async -> T {
 
     /// Moves items to the Trash and returns the ones still in place.
     private func trash(_ paths: [String]) async -> [String] {
-        let safe = paths.filter { canRemove($0, home: home) }
+        let home = self.home
+        let safe = await background { paths.filter { canRemove($0, home: home) } }
         if !safe.isEmpty { _ = try? await NSWorkspace.shared.recycle(safe.map { URL(fileURLWithPath: $0) }) }
         return paths.filter { exists($0) }
     }
 
     private func trashReport(_ total: Int, _ left: [String]) -> String {
         if left.isEmpty { return "Moved to the Trash. Empty it to get the space back." }
-        return "Moved \(total - left.count) of \(total) to the Trash. macOS would not let go of: " + left.prefix(3).map(lastPart).joined(separator: ", ")
+        return "Moved \(total - left.count) of \(total) to the Trash. Left in place: " + left.prefix(3).map(lastPart).joined(separator: ", ")
     }
 
     private func running() -> Set<String> {
@@ -289,6 +293,7 @@ func background<T>(_ work: @escaping () -> T) async -> T {
     func scanAppList() { job("Measuring your apps") { [self] in await loadApps(); return "" } }
 
     func uninstall(_ app: InstalledApp) {
+        if neverTouch.covers(app.path) { message = "\(app.name) is on your Never touch list."; return }
         if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == app.bundleID }) {
             message = "Quit \(app.name) first, then uninstall it."
             return
@@ -335,6 +340,40 @@ func background<T>(_ work: @escaping () -> T) async -> T {
             let worked = startup.first { $0.path == item.path }?.on == on
             return worked ? "\(item.label) is \(on ? "on" : "off")." : "macOS did not accept the change to \(item.label)."
         }
+    }
+
+    // MARK: Never touch
+
+    func keepAway(from entry: String) {
+        let entry = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard NeverTouch.isUsable(entry) else { message = "Use at least 3 letters or numbers, or choose a folder."; return }
+        if !untouched.contains(entry) { saveUntouched(untouched + [entry]) }
+        message = ""
+    }
+
+    func allowAgain(_ entry: String) { saveUntouched(untouched.filter { $0 != entry }) }
+
+    func chooseUntouched() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Never touch"
+        if panel.runModal() == .OK { for url in panel.urls { keepAway(from: url.path) } }
+    }
+
+    private func saveUntouched(_ entries: [String]) {
+        untouched = entries
+        UserDefaults.standard.set(entries, forKey: "neverTouch")
+        neverTouch.set(entries, home: home)
+        // Take newly listed items out of everything already on screen.
+        for i in junk.indices { junk[i].items.removeAll { neverTouch.covers($0.path) } }
+        duplicates.removeAll { $0.files.contains { neverTouch.covers($0.path) } }
+        space?.large.removeAll { neverTouch.covers($0.path) }
+        space?.listed.removeAll { neverTouch.covers($0.path) }
+        offloadPlan.removeAll { neverTouch.covers($0.path) }
+        chosenOffload = chosenOffload.filter { !neverTouch.covers($0) }
+        chosenLarge = chosenLarge.filter { !neverTouch.covers($0) }
+        chosenCopies.formIntersection(duplicates.flatMap { $0.files.map { $0.path } })
     }
 
     // MARK: Duplicates

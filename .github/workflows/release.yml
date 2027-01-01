@@ -63,7 +63,7 @@ jobs:
           touch -t 202603141200 Movies/*.m* Downloads/*.* Documents/*.* Pictures/*.tif Desktop/*.tif
           mkfile 800m "Movies/New screen recording.mov"
           cd "$GITHUB_WORKSPACE"
-          for page in Overview Junk Uninstaller "Startup items" Duplicates "Large files" "Move to SSD" "Space map" Health; do
+          for page in Overview Junk Uninstaller "Startup items" Duplicates "Large files" "Move to SSD" "Space map" Health "Never touch"; do
             open -n dist/Rinse.app --args --show "$page"; sleep 30
             pgrep -x Rinse > /dev/null || echo "Rinse stopped on $page"
             screencapture -x "dist/pages/$page.png"; pkill -x Rinse; sleep 1

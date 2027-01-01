@@ -141,6 +141,22 @@ check(isToolFile(home + "/Documents/site/node_modules/a/b.png", home: home) && i
 let small = scanSpace(root: home, largerThan: 1_500_000, listing: 40)
 check(small.listed.contains { $0.path.hasSuffix("trip/hero.png") } && !small.large.contains { $0.path.hasSuffix("trip/hero.png") }, "small files are listed for moving but are not large files")
 check(changedLately(FoundFile(path: "/a/b.mov", bytes: 1, modified: Date())) && !changedLately(FoundFile(path: "/a/b.mov", bytes: 1, modified: march)), "marks files changed in the last day")
+// Never touch
+put("Documents/Tax-Papers 2026/scan.pdf", 2_000_000, 7); put("Downloads/taxpapers.dmg", 10); put("Movies/keep/a.mov", 2_000_000, 8); put("Movies/copy.mov", 2_000_000, 8)
+put("Library/Caches/Outer/deep/TAX PAPERS/x", 10); put("Library/Caches/Plain/x", 10); put("Documents/other.pdf", 2_000_000, 9)
+neverTouch.set(["tax papers", home + "/Movies/keep", "ab"], home: home)
+check(neverTouch.covers(home + "/Documents/Tax-Papers 2026/scan.pdf") && neverTouch.covers(home + "/Movies/keep/a.mov") && neverTouch.covers(home + "/Movies/keep"), "never touch: covers names and folders")
+check(!neverTouch.covers(home + "/Documents/other.pdf") && !neverTouch.covers(home + "/Movies/keeper.mov") && !neverTouch.covers(home + "/Documents/cabin.pdf"), "never touch: leaves the rest alone, and ignores very short names")
+let guarded = scanSpace(root: home, listing: 1_000_000).listed.map { $0.path }
+check(guarded.contains(home + "/Documents/other.pdf") && !guarded.contains { neverTouch.covers($0) }, "never touch: not listed for moving")
+check(!scanJunk(home: home, running: []).flatMap { $0.items }.contains { neverTouch.covers($0.path) }, "never touch: not listed as junk")
+check(!findDuplicates(in: [home + "/Movies"]).flatMap { $0.files }.contains { $0.path.hasPrefix(home + "/Movies/keep/") }, "never touch: not listed as a duplicate")
+deleteJunk([home + "/Library/Caches/Outer", home + "/Library/Caches/Plain"], home: home)
+check(exists(home + "/Library/Caches/Outer/deep/TAX PAPERS/x") && !exists(home + "/Library/Caches/Plain"), "never touch: a folder that holds a listed item is not deleted")
+check(!canRemove(home + "/Movies/keep/a.mov", home: home) && !canRemove(home + "/Downloads/taxpapers.dmg", home: home), "never touch: nothing can remove a listed item")
+let refused = offload(OffloadItem(path: home + "/Movies/keep/a.mov", bytes: 1, folder: "Videos/2026", name: "a.mov", inCloud: false), to: Drive(path: home, name: "d", uuid: "d", device: 0, free: 0), home: home)
+check(refused == .kept("it is on your Never touch list") && exists(home + "/Movies/keep/a.mov"), "never touch: refuses to move a listed item")
+neverTouch.set([], home: home)
 checkReleases()
 // Size and speed against du
 if CommandLine.arguments.count > 2 {
