@@ -445,12 +445,13 @@ func removableCopies(_ sets: [DuplicateSet], chosen: Set<String>) -> [String] {
 
 struct SpaceScan {
     var folders: [String: Int64] = [:]
+    var listed: [FoundFile] = []   // the user's own files that are big enough to move to a drive
     var large: [FoundFile] = []
     var files = 0
 }
 struct SpaceItem: Identifiable { let path: String; let bytes: Int64; let isFolder: Bool; var id: String { path } }
 
-func scanSpace(root: String, largerThan limit: Int64 = 100_000_000) -> SpaceScan {
+func scanSpace(root: String, largerThan limit: Int64 = 100_000_000, listing least: Int64 = 1_000_000) -> SpaceScan {
     // Listing cloud folders can trigger downloads, so leave them out.
     let cloud: Set<String> = [join(root, "Library/CloudStorage"), join(root, "Library/Mobile Documents")]
     let library = join(root, "Library")
@@ -458,14 +459,14 @@ func scanSpace(root: String, largerThan limit: Int64 = 100_000_000) -> SpaceScan
     let parts = walk([root], into: { SpaceScan() }, skip: { cloud.contains($0) }) { scan, e in
         scan.files += 1
         scan.folders[e.dir, default: 0] += e.allocated
-        if e.isRegular && e.allocated >= limit {
-            scan.large.append(FoundFile(path: e.path, bytes: e.allocated, modified: e.modified))
+        if e.isRegular && e.allocated >= min(least, limit) {
+            scan.listed.append(FoundFile(path: e.path, bytes: e.allocated, modified: e.modified))
         }
     }
     var result = SpaceScan()
     for part in parts {
         result.files += part.files
-        result.large += part.large
+        result.listed += part.listed
         for (folder, bytes) in part.folders {
             var path = folder
             while true {
@@ -476,7 +477,7 @@ func scanSpace(root: String, largerThan limit: Int64 = 100_000_000) -> SpaceScan
         }
     }
     // Files inside app data are not the user's to pick through one by one.
-    result.large = result.large.filter { file in
+    result.listed = result.listed.filter { file in
         var path = parentPath(file.path)
         while path != root {
             if path == library || path == trash || isPrivateFolder(path) { return false }
@@ -484,6 +485,7 @@ func scanSpace(root: String, largerThan limit: Int64 = 100_000_000) -> SpaceScan
         }
         return true
     }.sorted { $0.bytes > $1.bytes }
+    result.large = result.listed.filter { $0.bytes >= limit }
     return result
 }
 

@@ -23,6 +23,8 @@ struct OffloadItem: Identifiable {
     let folder: String   // inside "Rinse" on the drive, such as "Videos/2026"
     let name: String
     let inCloud: Bool
+    var recent = ""      // "Changed today" or "Changed yesterday" if changed in the last day, so perhaps still in use
+    var inProject = false
     var id: String { path }
 }
 
@@ -68,11 +70,46 @@ func offloadName(_ original: String, date: Date, zone: TimeZone = .current) -> (
     return ((kind?.folder ?? "Other") + "/" + year, "\(day) \(kind?.word ?? "File") - \(clean)\(tail)")
 }
 
-/// Unfinished downloads and other files that are still being written.
-func looksUnfinished(_ file: FoundFile, now: Date = Date()) -> Bool {
+/// Downloads and other files that are still being written.
+func looksUnfinished(_ file: FoundFile) -> Bool {
     let ending = splitName(lastPart(file.path)).ending.lowercased()
-    return [".download", ".crdownload", ".part", ".partial", ".tmp", ".aria2"].contains(ending) || now.timeIntervalSince(file.modified) < 86400
+    return [".download", ".crdownload", ".part", ".partial", ".tmp", ".aria2"].contains(ending)
 }
+
+/// Finds files that belong to a code or editing project. Moving one of those can break the project.
+struct ProjectFinder {
+    private var known: [String: Bool] = [:]
+    private static let names: Set<String> = [".git", "package.json", "node_modules", "cargo.toml", "package.swift", "pyproject.toml", "pyvenv.cfg",
+                                             "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "gemfile", "composer.json", "pubspec.yaml", "cmakelists.txt"]
+    private static let endings = [".xcodeproj", ".uproject", ".prproj", ".aep", ".drp", ".als", ".flp", ".ptx", ".rpp", ".indd", ".blend"]
+
+    private mutating func isProject(_ folder: String) -> Bool {
+        if let answer = known[folder] { return answer }
+        let answer = listFolder(folder).contains { path in
+            let name = lastPart(path).lowercased()
+            return Self.names.contains(name) || Self.endings.contains(where: name.hasSuffix)
+        }
+        known[folder] = answer
+        return answer
+    }
+
+    /// Checks each folder between the file and `top`, such as Documents. `top` itself does not count.
+    mutating func contains(_ path: String, under top: String) -> Bool {
+        var folder = parentPath(path)
+        while folder != top && folder.hasPrefix(top + "/") {
+            if isProject(folder) { return true }
+            folder = parentPath(folder)
+        }
+        return false
+    }
+}
+
+/// Hidden files, and the packages that code projects download, are not the user's own files.
+func isToolFile(_ path: String, home: String) -> Bool {
+    path.dropFirst(home.count).split(separator: "/").contains { $0.hasPrefix(".") || $0 == "node_modules" }
+}
+
+func changedLately(_ file: FoundFile, now: Date = Date()) -> Bool { now.timeIntervalSince(file.modified) < 86400 }
 
 private func sameFile(_ a: stat, _ b: stat) -> Bool {
     #if canImport(Darwin)

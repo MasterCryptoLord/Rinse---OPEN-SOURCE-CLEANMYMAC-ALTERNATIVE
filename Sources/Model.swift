@@ -395,19 +395,27 @@ func background<T>(_ work: @escaping () -> T) async -> T {
     private func planOffload() async {
         let home = self.home, limit = Int64(offloadLimit)
         let folders = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures"].map { home + "/" + $0 + "/" }
-        let files = (space?.large ?? []).filter { file in
-            file.bytes >= limit && !looksUnfinished(file) && folders.contains { file.path.hasPrefix($0) }
-        }
-        let plan = await background {
-            files.map { file -> OffloadItem in
+        let listed = space?.listed ?? []
+        let plan = await background { () -> [OffloadItem] in
+            var projects = ProjectFinder()
+            return listed.compactMap { file -> OffloadItem? in
+                guard file.bytes >= limit, !looksUnfinished(file), !isToolFile(file.path, home: home),
+                      let top = folders.first(where: { file.path.hasPrefix($0) }) else { return nil }
                 let new = offloadName(lastPart(file.path), date: contentDate(file))
-                return OffloadItem(path: file.path, bytes: file.bytes, folder: new.folder, name: new.name, inCloud: isInCloud(file.path))
+                return OffloadItem(path: file.path, bytes: file.bytes, folder: new.folder, name: new.name, inCloud: isInCloud(file.path),
+                                   recent: !changedLately(file) ? "" : Calendar.current.isDateInYesterday(file.modified) ? "Changed yesterday" : "Changed today",
+                                   inProject: projects.contains(file.path, under: String(top.dropLast())))
             }
         }
         offloadPlan = plan
-        // Unknown types may belong to an app, and iCloud files would vanish from other devices. Those need a deliberate tick.
-        chosenOffload = Set(plan.filter { !$0.inCloud && !$0.folder.hasPrefix("Other/") }.map { $0.path })
+        // Unknown types may belong to an app, iCloud files would vanish from other devices, recent files may be in use, and projects may need theirs. Those need a deliberate tick.
+        chosenOffload = Set(plan.filter { !$0.inCloud && $0.recent.isEmpty && !$0.inProject && !$0.folder.hasPrefix("Other/") }.map { $0.path })
         scanned.insert(.offload)
+    }
+
+    /// iCloud and project files always need their own tick.
+    func selectOffload(recent: Bool) {
+        chosenOffload = Set(offloadPlan.filter { !$0.inCloud && !$0.inProject && (recent || $0.recent.isEmpty) }.map { $0.path })
     }
 
     func scanOffload() {
@@ -415,6 +423,14 @@ func background<T>(_ work: @escaping () -> T) async -> T {
     }
 
     func setOffloadLimit(_ limit: Int) {
+        if limit < offloadLimit && !autoDrives.isEmpty {
+            ask("Use \(pretty(Int64(limit))) for automatic moves too?",
+                "You turned on automatic moves. The next time that drive is plugged in, Rinse will move every file over \(pretty(Int64(limit))) without asking.",
+                "Use \(pretty(Int64(limit)))") { [self] in useOffloadLimit(limit) }
+        } else { useOffloadLimit(limit) }
+    }
+
+    private func useOffloadLimit(_ limit: Int) {
         offloadLimit = limit
         UserDefaults.standard.set(limit, forKey: "offloadLimit")
         job("Updating the list") { [self] in await planOffload(); return "" }
@@ -423,9 +439,12 @@ func background<T>(_ work: @escaping () -> T) async -> T {
     func startOffload() {
         guard let drive = drive else { return }
         let items = offloadPlan.filter { chosenOffload.contains($0.path) }
-        let cloud = items.filter { $0.inCloud }.count
+        let cloud = items.filter { $0.inCloud }.count, recent = items.filter { !$0.recent.isEmpty }.count
+        let project = items.filter { $0.inProject }.count
         ask("Move \(items.count) files to \(drive.name)?",
             "\(pretty(offloadBytes)) will be copied and checked. Each original is then deleted from your Mac, not put in the Trash, so the drive will hold the only copy."
+                + (recent > 0 ? " \(recent) of them changed in the last day, so check that you are finished with them." : "")
+                + (project > 0 ? " \(project) of them are in a project, which may stop working without them." : "")
                 + (cloud > 0 ? " \(cloud) of them are in iCloud and will also disappear from your other devices." : ""), "Move") { [self] in
             job("Getting ready") { [self] in await move(items, to: drive) }
         }
@@ -450,7 +469,7 @@ func background<T>(_ work: @escaping () -> T) async -> T {
             return
         }
         ask("Move big files whenever \(drive.name) is plugged in?",
-            "Rinse will not ask each time. Files over \(pretty(Int64(offloadLimit))) are copied, checked, then deleted from your Mac. iCloud files and types Rinse does not recognise are left alone. Rinse will also open when you log in.", "Turn on") { [self] in
+            "Rinse will not ask each time. Files over \(pretty(Int64(offloadLimit))) are copied, checked, then deleted from your Mac. iCloud files, files changed in the last day, files in projects and types Rinse does not recognise are left alone. Rinse will also open when you log in.", "Turn on") { [self] in
             autoDrives.insert(drive.id)
             UserDefaults.standard.set(Array(autoDrives), forKey: "autoDrives")
             message = openAtLogin(true) ? "Rinse will do this the next time you plug in \(drive.name)."

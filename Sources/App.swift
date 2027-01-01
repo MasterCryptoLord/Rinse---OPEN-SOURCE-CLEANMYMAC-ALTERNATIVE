@@ -497,10 +497,17 @@ struct FileRow: View {
     let path: String
     let detail: String
     let bytes: Int64
+    var tag = ""
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(lastPart(path)).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 8) {
+                    Text(lastPart(path)).lineLimit(1).truncationMode(.middle)
+                    if !tag.isEmpty {
+                        Text(tag).font(.system(size: 11, weight: .bold)).foregroundColor(bark).lineLimit(1).layoutPriority(1)
+                            .padding(.horizontal, 8).padding(.vertical, 2).background(apricot).clipShape(Capsule())
+                    }
+                }
                 if !detail.isEmpty { Text(detail).font(.system(size: 12)).foregroundColor(soft).lineLimit(1).truncationMode(.middle) }
             }
             .help(path)
@@ -779,18 +786,40 @@ struct OffloadPage: View {
                             .card()
                         }
                         if model.offloadPlan.isEmpty { Text("No files this big to move.").foregroundColor(soft).padding(.top, 60) }
+                        if !model.offloadPlan.isEmpty {
+                            HStack(spacing: 10) {
+                                Button("Select all") { model.selectOffload(recent: false) }.help("Leaves recently changed files unticked")
+                                Button("Select all including recent changes") { model.selectOffload(recent: true) }
+                                Button("Select none") { model.chosenOffload = [] }
+                                Spacer()
+                                Text("\(model.chosenOffload.count) of \(model.offloadPlan.count) selected").foregroundColor(soft).monospacedDigit()
+                            }
+                            .card()
+                        }
+                        let recent = model.offloadPlan.filter { !$0.recent.isEmpty }.count
+                        if recent > 0 {
+                            HStack(spacing: 12) {
+                                Image(systemName: "clock").foregroundColor(apricot)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(recent == 1 ? "1 file changed in the last day" : "\(recent) files changed in the last day").font(.system(size: 14, weight: .semibold))
+                                    Text("You may still be using \(recent == 1 ? "it, so it starts" : "them, so they start") unticked. Look for the orange tag, and tick what you want to move.").foregroundColor(soft)
+                                }
+                                Spacer()
+                            }
+                            .card()
+                        }
                         ForEach(model.offloadPlan) { item in
                             HStack(spacing: 10) {
                                 Check(name: item.name, on: ticked($model.chosenOffload, item.path))
                                 FileRow(model: model, path: item.path,
-                                        detail: "\(item.inCloud ? "In iCloud. " : "")Becomes \(item.folder)/\(item.name)", bytes: item.bytes)
+                                        detail: "\(item.inCloud ? "In iCloud. " : "")Becomes \(item.folder)/\(item.name)", bytes: item.bytes, tag: [item.recent, item.inProject ? "In a project" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
                             }
                             .card()
                         }
                     }
                 }
                 .disabled(model.working != nil)
-                Text("Looks in Desktop, Documents, Downloads, Movies, Music and Pictures. Files changed in the last day are left out.")
+                Text("Looks in Desktop, Documents, Downloads, Movies, Music and Pictures. Files in iCloud or a project start unticked. Unfinished downloads are left out.")
                     .font(.system(size: 12)).foregroundColor(soft)
             }
         }
@@ -812,7 +841,7 @@ struct OffloadPage: View {
             }
             Spacer()
             Picker("Over", selection: Binding(get: { model.offloadLimit }, set: { limit in Task { @MainActor in model.setOffloadLimit(limit) } })) {
-                ForEach([100_000_000, 250_000_000, 500_000_000, 1_000_000_000, 5_000_000_000], id: \.self) { size in Text(pretty(Int64(size))).tag(size) }
+                ForEach([1_000_000, 10_000_000, 50_000_000, 100_000_000, 250_000_000, 500_000_000, 1_000_000_000, 5_000_000_000], id: \.self) { size in Text(pretty(Int64(size))).tag(size) }
             }
             .frame(width: 140)
         }

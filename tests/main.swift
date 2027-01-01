@@ -132,7 +132,15 @@ stays("drive missing", offload(b, to: Drive(path: drivePath + "/gone", name: "",
 if let tiny = ProcessInfo.processInfo.environment["RINSE_TINY_DRIVE"] {
     stays("drive too full", offload(b, to: Drive(path: tiny, name: "", uuid: "", device: key(linkStat(tiny)!).device, free: 0), home: home))
 }
-check(looksUnfinished(FoundFile(path: "/a/b.crdownload", bytes: 1, modified: march)) && looksUnfinished(FoundFile(path: "/a/b.mov", bytes: 1, modified: Date())) && !looksUnfinished(FoundFile(path: "/a/b.mov", bytes: 1, modified: march)), "leaves unfinished and new files alone")
+check(looksUnfinished(FoundFile(path: "/a/b.crdownload", bytes: 1, modified: march)) && !looksUnfinished(FoundFile(path: "/a/b.mov", bytes: 1, modified: Date())), "leaves unfinished downloads out")
+put("Documents/site/package.json", 5); put("Documents/site/img/hero.png", 50); put("Documents/trip/hero.png", 50); put("Documents/Gemfile", 5)
+var finder = ProjectFinder()
+check(finder.contains(home + "/Documents/site/img/hero.png", under: home + "/Documents"), "notices a file inside a project")
+check(!finder.contains(home + "/Documents/trip/hero.png", under: home + "/Documents"), "an ordinary folder is not a project")
+check(isToolFile(home + "/Documents/site/node_modules/a/b.png", home: home) && isToolFile(home + "/Documents/x/.git/p.zip", home: home) && !isToolFile(home + "/Documents/trip/hero.png", home: home), "leaves out tool files")
+let small = scanSpace(root: home, largerThan: 1_500_000, listing: 40)
+check(small.listed.contains { $0.path.hasSuffix("trip/hero.png") } && !small.large.contains { $0.path.hasSuffix("trip/hero.png") }, "small files are listed for moving but are not large files")
+check(changedLately(FoundFile(path: "/a/b.mov", bytes: 1, modified: Date())) && !changedLately(FoundFile(path: "/a/b.mov", bytes: 1, modified: march)), "marks files changed in the last day")
 checkReleases()
 // Size and speed against du
 if CommandLine.arguments.count > 2 {
