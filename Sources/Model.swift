@@ -142,6 +142,10 @@ func background<T>(_ work: @escaping () -> T) async -> T {
         if fd >= 0 { close(fd) }
     }
 
+    func reopen() {
+        if !relaunch() { message = "Rinse could not reopen. Choose Quit in its menu bar panel, then open it again." }
+    }
+
     func openSettings(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
     }

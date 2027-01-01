@@ -10,9 +10,36 @@ jobs:
   build:
     runs-on: macos-15-intel
     timeout-minutes: 20
+    env:
+      HAVE_CERT: ${{ secrets.RINSE_CERT != '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Load the signing certificate
+        if: env.HAVE_CERT == 'true'
+        env:
+          CERT: ${{ secrets.RINSE_CERT }}
+        run: |
+          echo "$CERT" | base64 -D > "$RUNNER_TEMP/cert.p12"
+          ID=$(bash import-cert.sh "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/sign.keychain-db")
+          rm "$RUNNER_TEMP/cert.p12"
+          [ -n "$ID" ] && echo "SIGN_ID=$ID" >> "$GITHUB_ENV"
       - run: bash build.sh "1.2.${{ github.run_number }}" "${{ github.repository }}"
+      - name: Check that two signed versions count as the same app
+        run: |
+          cd "$RUNNER_TEMP" && openssl=/usr/bin/openssl
+          printf '[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN=Rinse Test\n[e]\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > t.cnf
+          $openssl req -x509 -newkey rsa:2048 -nodes -days 30 -config t.cnf -keyout t.key -out t.crt 2> /dev/null
+          $openssl pkcs12 -export -inkey t.key -in t.crt -passout pass:rinse -out t.p12
+          ID=$(bash "$GITHUB_WORKSPACE/import-cert.sh" t.p12 "$RUNNER_TEMP/test.keychain-db"); echo "test identity $ID"
+          for v in 1 2; do
+            ditto "$GITHUB_WORKSPACE/dist/Rinse.app" "$v/Rinse.app"
+            plutil -replace CFBundleVersion -string "$v" "$v/Rinse.app/Contents/Info.plist"
+            codesign --force -s "$ID" "$v/Rinse.app"
+            codesign --verify --strict "$v/Rinse.app"
+            codesign -d -r- "$v/Rinse.app" 2> /dev/null | tee "$v.req"
+          done
+          grep -q 'certificate' 1.req && cmp 1.req 2.req
+          codesign --verify --strict -R="$(sed 's/^designated => //' 1.req)" 2/Rinse.app && echo "permission would carry over"
       - name: Move files to a real exFAT volume
         run: |
           hdiutil create -type SPARSE -size 1t -fs ExFAT -volname "My SSD" "$RUNNER_TEMP/ssd" -quiet
@@ -41,7 +68,8 @@ jobs:
             dist/Rinse.zip
             dist/pages
       - name: Publish
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        # Never publish without the certificate: everyone would lose their permissions.
+        if: env.HAVE_CERT == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.2.${{ github.run_number }}" dist/Rinse.zip --target "$GITHUB_SHA" --title "Rinse 1.2.${{ github.run_number }}" --generate-notes --notes "Already have Rinse? It updates itself. New here? See [Install](https://github.com/${{ github.repository }}#install)."

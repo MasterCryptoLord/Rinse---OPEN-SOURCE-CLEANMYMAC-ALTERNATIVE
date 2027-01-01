@@ -31,14 +31,18 @@ func fetchUpdate() async -> (app: URL, version: String)? {
     }
 }
 
-/// Swaps in the new app and reopens it. Returns false, with the old app intact, if the swap failed.
-@MainActor func installUpdate(_ app: URL) -> Bool {
-    let mine = Bundle.main.bundleURL
-    guard (try? FileManager.default.replaceItemAt(mine, withItemAt: app)) != nil else { return false }
+/// Quits and opens again. macOS applies a new permission only to a fresh start.
+@MainActor func relaunch() -> Bool {
     let helper = Process()
     helper.executableURL = URL(fileURLWithPath: "/bin/sh")
-    helper.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "rinse", String(getpid()), mine.path]
+    helper.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "rinse", String(getpid()), Bundle.main.bundleURL.path]
     guard (try? helper.run()) != nil else { return false }
     NSApplication.shared.terminate(nil)
     return true
+}
+
+/// Swaps in the new app and reopens it. Returns false, with the old app intact, if the swap failed.
+@MainActor func installUpdate(_ app: URL) -> Bool {
+    guard (try? FileManager.default.replaceItemAt(Bundle.main.bundleURL, withItemAt: app)) != nil else { return false }
+    return relaunch()
 }

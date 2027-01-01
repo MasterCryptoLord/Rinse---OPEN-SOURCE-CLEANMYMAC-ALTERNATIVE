@@ -17,6 +17,7 @@ for n in 16 32 128 256 512; do
   "$A/MacOS/Rinse" --icon "dist/Rinse.iconset/icon_${n}x${n}@2x.png" "$((n * 2))"
 done
 iconutil -c icns dist/Rinse.iconset -o "$A/Resources/Rinse.icns"
-codesign --force -s - dist/Rinse.app
+# With a certificate, macOS sees every version as the same app and keeps its permissions.
+codesign --force -s "${SIGN_ID:--}" dist/Rinse.app
 codesign --verify --strict dist/Rinse.app
 ditto -c -k --keepParent dist/Rinse.app dist/Rinse.zip

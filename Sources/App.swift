@@ -324,9 +324,13 @@ struct AccessBanner: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "lock.fill").foregroundColor(apricot)
-            Text("Turn on Full Disk Access for Rinse to see everything, then reopen it.")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Turn on Full Disk Access for Rinse, then click Reopen.")
+                Text("Already on? Remove Rinse from the list with the minus button and add it again.").font(.system(size: 12)).foregroundColor(soft)
+            }
             Spacer()
             Button("Open Settings") { model.openSettings("com.apple.preference.security?Privacy_AllFiles") }
+            Button("Reopen") { model.reopen() }.disabled(model.working != nil)
         }
         .card()
         .padding(.horizontal, 40)
